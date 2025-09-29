@@ -39,6 +39,29 @@ describe("RunList", () => {
 		screen.getByRole("button", { name: "Fill Gaps" });
 	});
 
+	it("renders heuristic flags when provided", () => {
+		renderComponent(() =>
+			createComponent(RunList, {
+				items: [
+					buildItem({
+						flags: [
+							{
+								id: "missing",
+								label: "Missing tests",
+								severity: "warn",
+							},
+						],
+					}),
+				],
+				selectedIds: [],
+				onSelect: vi.fn(),
+				onFillGaps: vi.fn(),
+			}),
+		);
+
+		screen.getByText("Missing tests");
+	});
+
 	it("invokes callbacks for selection and fill gaps", async () => {
 		const onSelect = vi.fn();
 		const onFillGaps = vi.fn();

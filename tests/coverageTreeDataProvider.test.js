@@ -41,6 +41,10 @@ function createInsights() {
       {
         absolutePath: absolute,
         relativePath: 'src/sample.ts',
+        statements: { covered: 8, total: 10 },
+        branches: { covered: 2, total: 4 },
+        functions: { covered: 1, total: 2 },
+        lines: { covered: 8, total: 10 },
         uncoveredCount: 2,
         uncoveredLines: [4, 9],
       },

@@ -134,6 +134,7 @@ export const CoverageOverview: Component<CoverageOverviewProps> = (props) => {
 									<th>Coverage</th>
 									<th>Last run</th>
 									<th>Failures</th>
+									<th>Flags</th>
 									<th>Impact</th>
 								</tr>
 							</thead>
@@ -149,9 +150,50 @@ export const CoverageOverview: Component<CoverageOverviewProps> = (props) => {
 													</span>
 												</div>
 											</td>
-											<td>{row.coverage.toFixed(1)}%</td>
+											<td>
+												<ul class="coverage-table__metrics">
+													<li>
+														<span>Lines</span>
+														<strong>{row.coverage.toFixed(1)}%</strong>
+													</li>
+													<li>
+														<span>Branches</span>
+														<strong>
+															{row.branchCoverage !== undefined
+																? row.branchCoverage.toFixed(1)
+																: "—"}
+															%
+														</strong>
+													</li>
+													<li>
+														<span>Functions</span>
+														<strong>
+															{row.functionCoverage !== undefined
+																? row.functionCoverage.toFixed(1)
+																: "—"}
+															%
+														</strong>
+													</li>
+												</ul>
+											</td>
 											<td>{row.lastRunLabel}</td>
 											<td>{row.failures}</td>
+											<td>
+												<Show when={row.flags?.length} fallback={<span class="coverage-table__no-flags">—</span>}>
+													<ul class="coverage-table__flags">
+														<For each={row.flags ?? []}>
+															{(flag) => (
+																<li
+																	class={`coverage-flag coverage-flag--${flag.severity}`}
+																	title={flag.description}
+																>
+																	{flag.label}
+																</li>
+															)}
+														</For>
+													</ul>
+												</Show>
+											</td>
 											<td>{row.impact}</td>
 										</tr>
 									)}

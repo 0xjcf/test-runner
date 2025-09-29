@@ -388,6 +388,16 @@ body {
   color: var(--vscode-notificationsWarningIcon-foreground, #ffcc00);
 }
 
+.run-card__tag--warn {
+  background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #f0a45d), transparent 70%);
+  color: var(--vscode-editorWarning-foreground, #f0a45d);
+}
+
+.run-card__tag--info {
+  background: color-mix(in srgb, var(--vscode-charts-blue, #4fc1ff), transparent 70%);
+  color: var(--vscode-charts-blue, #4fc1ff);
+}
+
 .run-card__badges {
   display: flex;
   gap: 0.5rem;
@@ -488,6 +498,32 @@ body {
   gap: 1rem;
   font-size: 0.85rem;
   opacity: 0.8;
+}
+
+.coverage-summary__metrics {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+
+.coverage-summary__metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--vscode-editorWidget-background), transparent 60%);
+  font-size: 0.85rem;
+}
+
+.coverage-summary__metric strong {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.coverage-summary__metric span:last-child {
+  font-size: 0.75rem;
+  opacity: 0.7;
 }
 
 .coverage-summary__error {
@@ -668,6 +704,66 @@ body {
   opacity: 0.6;
 }
 
+.coverage-table__metrics {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.coverage-table__metrics li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.75rem;
+  opacity: 0.9;
+}
+
+.coverage-table__metrics strong {
+  font-weight: 600;
+}
+
+.coverage-table__flags,
+.drawer__flags {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.drawer__flags {
+  margin-top: 0.25rem;
+}
+
+.coverage-table__no-flags {
+  opacity: 0.5;
+  font-size: 0.75rem;
+}
+
+.coverage-flag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: color-mix(in srgb, var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.2)), transparent 5%);
+}
+
+.coverage-flag--warn {
+  background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #f0a45d), transparent 70%);
+  color: var(--vscode-editorWarning-foreground, #f0a45d);
+}
+
+.coverage-flag--info {
+  background: color-mix(in srgb, var(--vscode-charts-blue, #4fc1ff), transparent 70%);
+  color: var(--vscode-charts-blue, #4fc1ff);
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -753,12 +849,14 @@ body {
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 4rem);
+  overflow: hidden;
 }
 
 .drawer--details {
   position: sticky;
   top: 4.5rem;
-  align-self: start;
+  align-self: stretch;
+  width: 100%;
 }
 
 .drawer--overlay {
@@ -813,6 +911,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  flex: 1 1 auto;
+  overflow-y: auto;
 }
 
 .drawer__content--scroll {
@@ -842,6 +942,16 @@ body {
   font-family: var(--vscode-editor-font-family, 'Consolas', monospace);
   font-size: 0.8rem;
   overflow-x: auto;
+}
+
+.drawer__output {
+  width: 100%;
+  max-height: 18rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.35;
+  font-size: 0.85rem;
 }
 
 .drawer__history {

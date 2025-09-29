@@ -65,6 +65,7 @@ function runHarness() {
     generatedAt: Date.now(),
     workspaceRoot: '/workspace',
     totals: { covered: 9, total: 10 },
+    hash: 'snapshot-1',
     files: [
       {
         absolutePath: '/workspace/src/button.test.ts',
@@ -85,6 +86,7 @@ function runHarness() {
     generatedAt: Date.now() + 1,
     workspaceRoot: '/workspace',
     totals: { covered: 5, total: 10 },
+    hash: 'snapshot-2',
     files: [
       {
         absolutePath: '/workspace/src/button.test.ts',

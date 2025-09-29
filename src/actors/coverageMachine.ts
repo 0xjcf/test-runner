@@ -31,6 +31,8 @@ export interface CoverageContext {
 	lastError?: string;
 	/** Derived insights produced from the latest snapshot. */
 	insights?: CoverageInsights;
+	/** Indicates whether the most recent coverage run returned unchanged LCOV data. */
+	latestRunWasStale: boolean;
 }
 
 /**
@@ -104,24 +106,57 @@ const coverageLogic = setup({
 				status: context.status,
 				client: context.client,
 				llm: context.llm,
+				latestRunWasStale: context.latestRunWasStale,
 			} satisfies Partial<CoverageContext>;
 		}),
 		markStale: assign(() => ({ status: "stale" as const })),
-		markRunning: assign(() => ({ status: "running" as const })),
-		storeSnapshot: assign(({ event }) => {
+		markRunning: assign(() => ({ status: "running" as const, latestRunWasStale: false })),
+		storeSnapshot: assign(({ event, context }) => {
 			if (!isDoneCoverageEvent(event)) {
 				return {};
 			}
 
+			const nextSnapshot = event.output.snapshot;
+			const previousSnapshot = context.lastSnapshot;
+			const isStale = Boolean(
+				previousSnapshot && previousSnapshot.hash === nextSnapshot.hash,
+			);
+
+			if (isStale) {
+				return {
+					status: "stale" as const,
+					lastSnapshot: previousSnapshot,
+					lastError: undefined,
+					insights: context.insights,
+					latestRunWasStale: true,
+				} satisfies Partial<CoverageContext>;
+			}
+
 			return {
 				status: "idle" as const,
-				lastSnapshot: event.output.snapshot,
+				lastSnapshot: nextSnapshot,
 				lastError: undefined,
-				insights: buildCoverageInsights(event.output.snapshot),
+				insights: buildCoverageInsights(nextSnapshot),
+				latestRunWasStale: false,
 			} satisfies Partial<CoverageContext>;
 		}),
-		notifyCoverageSuccess: ({ event, context }) => {
+		notifyCoverageResult: ({ event, context }) => {
 			if (!isDoneCoverageEvent(event)) {
+				return;
+			}
+
+			if (context.latestRunWasStale) {
+				const unchangedHash = context.lastSnapshot?.hash;
+				void vscode.window.showWarningMessage(
+					"⚠️ Coverage results appear stale. The LCOV output did not change after the latest run.",
+				);
+				if (unchangedHash) {
+					logCoverageMessage(
+						context,
+						`[coverage] Ignoring stale LCOV snapshot (hash ${unchangedHash}).`,
+						{ force: true },
+					);
+				}
 				return;
 			}
 
@@ -152,6 +187,7 @@ const coverageLogic = setup({
 				lastError: message,
 				lastSnapshot: context.lastSnapshot,
 				insights: context.insights,
+				latestRunWasStale: false,
 			} satisfies Partial<CoverageContext>;
 		}),
 		showOutputChannel: ({ context }) => {
@@ -170,6 +206,7 @@ const coverageLogic = setup({
 		client: input.client,
 		llm: input.llm,
 		status: "idle",
+		latestRunWasStale: false,
 	}),
 	on: {
 		CONFIG_UPDATED: {
@@ -212,7 +249,7 @@ const coverageLogic = setup({
 				},
 				onDone: {
 					target: "ready",
-					actions: ["storeSnapshot", "notifyCoverageSuccess"],
+					actions: ["storeSnapshot", "notifyCoverageResult"],
 					reenter: false,
 				},
 				onError: {

@@ -63,6 +63,7 @@ async function runHarness() {
   const restartCalls = [];
 
   const coverageMachine = { id: 'coverageMachine' };
+  const coverageHeuristicsMachine = { id: 'coverageHeuristicsMachine' };
   const templateCacheMachine = { id: 'templateCacheMachine' };
   const dependencyAdvisorMachine = { id: 'dependencyAdvisorMachine' };
   const generationMachine = { id: 'generationMachine' };
@@ -88,6 +89,9 @@ async function runHarness() {
     }
     if (request === './actors/coverageMachine' || request.endsWith('/actors/coverageMachine')) {
       return { coverageMachine };
+    }
+    if (request === './actors/coverageHeuristicsMachine' || request.endsWith('/actors/coverageHeuristicsMachine')) {
+      return { coverageHeuristicsMachine };
     }
     if (request === './actors/templateCacheMachine' || request.endsWith('/actors/templateCacheMachine')) {
       return { templateCacheMachine };
@@ -145,10 +149,24 @@ async function runHarness() {
   };
 
   const configurationListeners = [];
-  const configurationService = {
-    settings: {
-      telemetry: { enabled: true },
+  const baseSettings = {
+    projectRoot: '',
+    testFramework: 'auto',
+    testCommand: 'npm test -- --watch=false',
+    coverageCommand: 'npm test -- --coverage --watch=false',
+    autoRunOnWorkspaceOpen: true,
+    coverage: { lcovPath: 'coverage/lcov.info', experimentalHeuristics: false },
+    mcp: { logLevel: 'info' },
+    telemetry: { enabled: true },
+    llm: { provider: 'local', apiKey: '', model: 'stub-model' },
+    generation: {
+      outputDirectory: '__generated-tests__',
+      requireConfirmation: true,
+      autoRunCoverageOnAccept: true,
     },
+  };
+  const configurationService = {
+    settings: { ...baseSettings },
     onDidChange(listener) {
       configurationListeners.push(listener);
       return { dispose: () => { listener.disposed = true; } };
@@ -174,9 +192,18 @@ async function runHarness() {
     'run history should be truncated to limit'
   );
   assert.ok(outputChannel.lines.some((line) => line.includes('actors started')));
+  assert.strictEqual(
+    actorsByLabel.has('coverageHeuristicsMachine'),
+    false,
+    'heuristics actor should not start when flag disabled',
+  );
 
   // Configuration change propagates to actors
-  const newSettings = { telemetry: { enabled: false } };
+  const newSettings = {
+    ...configurationService.settings,
+    telemetry: { enabled: false },
+  };
+  configurationService.settings = newSettings;
   configurationListeners[0](newSettings);
   for (const label of ['rootMachine', 'runMachine', 'coverageMachine', 'generationMachine']) {
     const actor = actorsByLabel.get(label);
@@ -196,7 +223,16 @@ async function runHarness() {
 
   // Coverage subscription forwards insights to generation actor
   const generationActor = actorsByLabel.get('generationMachine');
-  coverageActor.emit({ insights: { totals: { covered: 1, total: 2 } } });
+  coverageActor.emit({
+    lastSnapshot: {
+      generatedAt: Date.now(),
+      workspaceRoot: '/workspace',
+      totals: { covered: 1, total: 2 },
+      files: [],
+      hash: 'hash-0',
+    },
+    insights: { totals: { covered: 1, total: 2, percentage: 50 }, uncoveredFiles: [], byFile: new Map() },
+  });
   assert.ok(
     generationActor.sent.some((event) => event.type === 'COVERAGE_UPDATED'),
     'coverage updates should forward to generation actor'
@@ -227,8 +263,82 @@ async function runHarness() {
   await Promise.resolve();
   assert.ok(outputChannel.visible, 'output channel should be shown when user views logs');
 
-  // Dispose stops actors and cleans up
+  // Spin up a new system with heuristics enabled
   system.dispose();
+  actorCreations.length = 0;
+  actorsByLabel.clear();
+  configurationListeners.length = 0;
+
+  const configurationServiceFlag = {
+    settings: {
+      ...baseSettings,
+      coverage: { ...baseSettings.coverage, experimentalHeuristics: true },
+    },
+    onDidChange(listener) {
+      configurationListeners.push(listener);
+      return { dispose: () => { listener.disposed = true; } };
+    },
+  };
+
+  const outputChannelFlag = {
+    lines: [],
+    appendLine(line) {
+      this.lines.push(line);
+    },
+    show() {},
+    dispose() {},
+  };
+
+  const workspaceStateFlag = {
+    stored: [],
+    get(_key, fallback) {
+      return this.stored ?? fallback;
+    },
+    update(_key, value) {
+      this.stored = value;
+      return Promise.resolve();
+    },
+  };
+
+  const systemFlag = new ActorSystem(
+    configurationServiceFlag,
+    mcpClient,
+    llmService,
+    outputChannelFlag,
+    workspaceStateFlag,
+  );
+
+  assert.strictEqual(actorCreations.length, 7, 'heuristics flag should create extra actor');
+  const heuristicsActor = actorsByLabel.get('coverageHeuristicsMachine');
+  assert.ok(heuristicsActor, 'heuristics actor should be registered');
+
+  const coverageActorFlag = actorsByLabel.get('coverageMachine');
+  coverageActorFlag.emit({
+    lastSnapshot: {
+      generatedAt: Date.now(),
+      workspaceRoot: '/workspace',
+      totals: { covered: 0, total: 0 },
+      files: [],
+      hash: 'hash-flag-1',
+    },
+    insights: {
+      totals: { covered: 0, total: 0, percentage: 0 },
+      uncoveredFiles: [],
+      byFile: new Map(),
+    },
+  });
+  assert.ok(
+    heuristicsActor.sent.some((event) => event.type === 'HEURISTICS.SNAPSHOT'),
+    'heuristics actor should receive snapshot events',
+  );
+  assert.ok(
+    heuristicsActor.sent.some((event) => event.type === 'HEURISTICS.INSIGHTS'),
+    'heuristics actor should receive insights events',
+  );
+
+  systemFlag.dispose();
+
+  // Dispose stops actors and cleans up
   for (const actor of actorsByLabel.values()) {
     assert.ok(actor.stopped, 'actor should be stopped on dispose');
   }

@@ -3,13 +3,18 @@ import type {
 	CoverageHistoryPoint,
 	CoverageOverviewView,
 	CoverageSummaryView,
+	CoverageFlagView,
 	RunDetailsView,
 	RunHistoryEntryView,
 	RunListItemView,
 	RunStatusView,
 } from "../../types/dashboard";
 import type { RunSummary } from "../actors/runMachine";
-import type { CoverageFileInsight, CoverageInsights } from "../types/coverage";
+import type {
+	CoverageFileHeuristics,
+	CoverageFileInsight,
+	CoverageInsights,
+} from "../types/coverage";
 
 /**
  * Aggregated metadata describing a run target and its historical summaries.
@@ -23,6 +28,7 @@ export interface RunDetailsMetadata {
 	summaries: RunSummary[];
 	coverage?: CoverageFileInsight;
 	lastRunTimestamp?: number;
+	heuristics?: CoverageFileHeuristics;
 }
 
 /**
@@ -39,6 +45,7 @@ export interface RunListData {
 export interface RunListBuildParams {
 	runSummaries: RunSummary[];
 	coverageInsights?: CoverageInsights;
+	coverageHeuristics?: Map<string, CoverageFileHeuristics>;
 	filters: {
 		active: Set<string>;
 		search: string;
@@ -55,6 +62,7 @@ export interface CoverageOverviewBuildParams {
 	insights?: CoverageInsights;
 	history: CoverageHistoryPoint[];
 	metadata: Map<string, RunDetailsMetadata>;
+	coverageHeuristics?: Map<string, CoverageFileHeuristics>;
 }
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
@@ -124,6 +132,14 @@ export function buildRunListData(params: RunListBuildParams): RunListData {
 		}
 	}
 
+	if (params.coverageHeuristics && params.coverageHeuristics.size > 0) {
+		applyCoverageHeuristics({
+			aggregated,
+			heuristics: params.coverageHeuristics,
+			insights: coverageInsights,
+		});
+	}
+
 	const items: RunListItemView[] = [];
 
 	for (const metadata of aggregated.values()) {
@@ -186,6 +202,7 @@ export function buildRunDetailsView(
 					covered: entry.coverage.lines.covered,
 					total: entry.coverage.lines.total,
 					uncoveredLines: entry.coverage.uncoveredLines,
+					flags: mapCoverageFlags(entry.heuristics),
 				}
 			: undefined,
 		history,
@@ -222,6 +239,17 @@ export function buildCoverageOverview(
 					failures,
 					file.uncoveredCount,
 				);
+				const heuristics =
+					params.coverageHeuristics?.get(normalize(file.relativePath)) ??
+					entry?.heuristics;
+				const branchCoverage =
+					file.branches.total > 0
+						? (file.branches.covered / file.branches.total) * 100
+						: undefined;
+				const functionCoverage =
+					file.functions.total > 0
+						? (file.functions.covered / file.functions.total) * 100
+						: undefined;
 				return {
 					id: key,
 					label: path.basename(file.relativePath),
@@ -231,6 +259,9 @@ export function buildCoverageOverview(
 					failures,
 					impact,
 					lastRunLabel,
+					branchCoverage,
+					functionCoverage,
+					flags: mapCoverageFlags(heuristics),
 				};
 			})
 		: [];
@@ -279,7 +310,48 @@ function toRunListItem(
 		gaps,
 		scope: metadata.kind === "file" ? "file" : "all",
 		badges,
+		flags: mapCoverageFlags(metadata.heuristics),
 	} satisfies RunListItemView;
+}
+
+interface ApplyHeuristicsParams {
+	aggregated: Map<string, RunDetailsMetadata>;
+	heuristics: Map<string, CoverageFileHeuristics>;
+	insights?: CoverageInsights;
+}
+
+function applyCoverageHeuristics(params: ApplyHeuristicsParams): void {
+	const { aggregated, heuristics, insights } = params;
+	for (const [relativePath, flags] of heuristics.entries()) {
+		const normalized = normalize(relativePath);
+		const key = `file:${normalized}`;
+		let entry = aggregated.get(key);
+		if (!entry) {
+			const insight = insights?.byFile.get(normalized);
+			if (!insight) {
+				continue;
+			}
+			entry = {
+				id: key,
+				kind: "file",
+				label: path.basename(insight.relativePath),
+				relativePath: insight.relativePath,
+				summaries: [],
+				coverage: insight,
+			};
+			aggregated.set(key, entry);
+		}
+
+		entry.heuristics = flags;
+		if (entry.coverage) {
+			entry.coverage = { ...entry.coverage, ...flags };
+		} else if (insights) {
+			const insight = insights.byFile.get(normalized);
+			if (insight) {
+				entry.coverage = { ...insight, ...flags };
+			}
+		}
+	}
 }
 
 function buildBadges(
@@ -302,6 +374,32 @@ function buildBadges(
 		badges.push("Changed this week");
 	}
 	return badges;
+}
+
+function mapCoverageFlags(
+	flags?: CoverageFileHeuristics,
+): CoverageFlagView[] {
+	if (!flags) {
+		return [];
+	}
+	const results: CoverageFlagView[] = [];
+	if (flags.missingTestSuite) {
+		results.push({
+			id: "missing-test-suite",
+			label: "Missing tests",
+			severity: "warn",
+			description: "No related test suite has been executed recently.",
+		});
+	}
+	if (flags.noAssertionsDetected) {
+		results.push({
+			id: "no-assertions",
+			label: "No assertions",
+			severity: "warn",
+			description: "Recent runs executed without explicit assertions.",
+		});
+	}
+	return results;
 }
 
 function applyFilters(

@@ -95,7 +95,7 @@ export class LlmService implements vscode.Disposable {
 		this.log(`[llm] provider resolved to ${provider}`);
 		const model = settings.llm.model;
 		const apiKey = settings.llm.apiKey?.trim();
-		const requiresKey = provider !== "local";
+		const requiresKey = provider !== "local" && provider !== "bedrock";
 
 		if (requiresKey && !apiKey) {
 			throw new Error(`Provider ${provider} requires an API key.`);
@@ -185,7 +185,7 @@ export class LlmService implements vscode.Disposable {
 		this.log(`[llm] provider resolved to ${provider}`);
 		const model = settings.llm.model;
 		const apiKey = settings.llm.apiKey?.trim();
-		const requiresKey = provider !== "local";
+		const requiresKey = provider !== "local" && provider !== "bedrock";
 
 		if (requiresKey && !apiKey) {
 			this.log(

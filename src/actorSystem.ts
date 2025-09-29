@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { createActor } from "xstate";
 import type { CoverageEvent } from "./actors/coverageMachine";
 import { coverageMachine } from "./actors/coverageMachine";
+import { coverageHeuristicsMachine } from "./actors/coverageHeuristicsMachine";
 import { dependencyAdvisorMachine } from "./actors/dependencyAdvisorMachine";
 import {
 	type DependencyAdvisorActorRef,
@@ -44,6 +45,13 @@ export type TemplateCacheActor = ReturnType<typeof createTemplateCacheActor>;
  */
 export type DependencyAdvisorActor = ReturnType<
 	typeof createDependencyAdvisorActor
+>;
+
+/**
+ * Actor computing experimental coverage heuristics.
+ */
+export type CoverageHeuristicsActor = ReturnType<
+	typeof createCoverageHeuristicsActor
 >;
 
 /**
@@ -121,6 +129,12 @@ function createCoverageActor(
 	});
 }
 
+function createCoverageHeuristicsActor(enabled: boolean) {
+	return createActor(coverageHeuristicsMachine, {
+		input: { enabled },
+	});
+}
+
 /**
  * Creates a template cache actor that manages reusable prompt assets.
  *
@@ -183,6 +197,7 @@ export class ActorSystem implements vscode.Disposable {
 	private readonly rootActor: RootActor;
 	private runActor!: RunActor;
 	private coverageActor!: CoverageActor;
+	private coverageHeuristicsActor?: CoverageHeuristicsActor;
 	private generationActor!: GenerationActor;
 	private templateCacheActor!: TemplateCacheActor;
 	private dependencyAdvisorActor!: DependencyAdvisorActor;
@@ -247,6 +262,11 @@ export class ActorSystem implements vscode.Disposable {
 					type: "CONFIG_UPDATED",
 					settings,
 				} satisfies GenerationEvent);
+
+				const heuristicsEnabled = Boolean(
+					settings.coverage?.experimentalHeuristics,
+				);
+				this.ensureCoverageHeuristicsActor(heuristicsEnabled);
 			},
 		);
 	}
@@ -280,8 +300,19 @@ export class ActorSystem implements vscode.Disposable {
 			createCoverage,
 			(actor) => {
 				this.coverageActor = actor;
+				const enabled = Boolean(
+					this.configurationService.settings.coverage?.
+						experimentalHeuristics,
+				);
+				this.ensureCoverageHeuristicsActor(enabled);
 			},
 			(actor) => this.attachCoverageSubscription(actor),
+		);
+		this.ensureCoverageHeuristicsActor(
+			Boolean(
+				this.configurationService.settings.coverage?.
+					experimentalHeuristics,
+			),
 		);
 
 		const createRun = () => {
@@ -391,7 +422,19 @@ export class ActorSystem implements vscode.Disposable {
 	private attachCoverageSubscription(actor: CoverageActor): void {
 		this.coverageSubscription?.unsubscribe();
 		this.coverageSubscription = actor.subscribe((state) => {
-			const insights = state.context.insights;
+			const { lastSnapshot, insights } = state.context;
+			if (this.coverageHeuristicsActor && lastSnapshot) {
+				this.coverageHeuristicsActor.send({
+					type: "HEURISTICS.SNAPSHOT",
+					snapshot: lastSnapshot,
+				});
+				if (insights) {
+					this.coverageHeuristicsActor.send({
+						type: "HEURISTICS.INSIGHTS",
+						insights,
+					});
+				}
+			}
 			if (!insights) {
 				return;
 			}
@@ -400,6 +443,56 @@ export class ActorSystem implements vscode.Disposable {
 				insights,
 			} satisfies GenerationEvent);
 		});
+	}
+
+	private ensureCoverageHeuristicsActor(enabled: boolean): void {
+		if (!enabled) {
+			if (this.coverageHeuristicsActor) {
+				this.coverageHeuristicsActor.send({
+					type: "HEURISTICS.CONFIG",
+					enabled: false,
+				});
+				this.coverageHeuristicsActor.stop();
+				this.coverageHeuristicsActor = undefined;
+			}
+			return;
+		}
+
+		if (!this.coverageActor) {
+			return;
+		}
+
+		if (!this.coverageHeuristicsActor) {
+			this.coverageHeuristicsActor = createCoverageHeuristicsActor(true);
+			this.coverageHeuristicsActor.start();
+		} else {
+			this.coverageHeuristicsActor.send({
+				type: "HEURISTICS.CONFIG",
+				enabled: true,
+			});
+		}
+
+		const snapshot = this.coverageActor.getSnapshot()?.context.lastSnapshot;
+		const insights = this.coverageActor.getSnapshot()?.context.insights;
+		if (snapshot) {
+			this.coverageHeuristicsActor?.send({
+				type: "HEURISTICS.SNAPSHOT",
+				snapshot,
+			});
+			if (insights) {
+				this.coverageHeuristicsActor?.send({
+					type: "HEURISTICS.INSIGHTS",
+					insights,
+				});
+			}
+		}
+
+		if (this.runHistoryCache.length > 0) {
+			this.coverageHeuristicsActor?.send({
+				type: "HEURISTICS.RUN_SUMMARIES",
+				summaries: this.runHistoryCache,
+			});
+		}
 	}
 
 	/**
@@ -416,6 +509,12 @@ export class ActorSystem implements vscode.Disposable {
 				ActorSystem.RUN_HISTORY_STORAGE_KEY,
 				this.runHistoryCache,
 			);
+			if (this.coverageHeuristicsActor) {
+				this.coverageHeuristicsActor.send({
+					type: "HEURISTICS.RUN_SUMMARIES",
+					summaries: this.runHistoryCache,
+				});
+			}
 		});
 	}
 
@@ -471,6 +570,13 @@ export class ActorSystem implements vscode.Disposable {
 	}
 
 	/**
+	 * Exposes the coverage heuristics actor when experimental heuristics are enabled.
+	 */
+	get coverageHeuristics() {
+		return this.coverageHeuristicsActor;
+	}
+
+	/**
 	 * Exposes the generation actor reference for consumers.
 	 */
 	get generation() {
@@ -508,6 +614,7 @@ export class ActorSystem implements vscode.Disposable {
 		this.rootActor.stop();
 		this.runActor?.stop();
 		this.coverageActor?.stop();
+		this.coverageHeuristicsActor?.stop();
 		this.generationActor?.stop();
 		this.templateCacheActor?.stop();
 		this.dependencyAdvisorActor?.stop();

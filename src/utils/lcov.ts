@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { createHash } from 'node:crypto';
 import type { CoverageFileSummary, CoverageMetric, CoverageSnapshot } from '../types/coverage';
 
 /**
@@ -28,6 +29,7 @@ export async function parseLcovFile(lcovPath: string, workspaceRoot?: string): P
 
   const baseDir = path.dirname(absolutePath);
   const root = workspaceRoot ? path.resolve(workspaceRoot) : baseDir;
+  const snapshotHash = createHash('sha1').update(contents).digest('hex');
 
   const files: CoverageFileSummary[] = [];
   for (const record of records) {
@@ -51,12 +53,15 @@ export async function parseLcovFile(lcovPath: string, workspaceRoot?: string): P
       }
     }
 
+    const branches = record.branches ?? { covered: 0, total: 0 };
+    const functions = record.functions ?? { covered: 0, total: 0 };
+
     files.push({
       absolutePath: absoluteFilePath,
       relativePath,
       statements: record.statements,
-      branches: record.branches,
-      functions: record.functions,
+      branches,
+      functions,
       lines: record.lines,
       uncoveredLines
     });
@@ -74,7 +79,8 @@ export async function parseLcovFile(lcovPath: string, workspaceRoot?: string): P
     generatedAt: Date.now(),
     workspaceRoot: root,
     files,
-    totals
+    totals,
+    hash: snapshotHash
   } satisfies CoverageSnapshot;
 }
 

@@ -27,6 +27,15 @@ describe("CoverageOverview", () => {
 				lastRunLabel: "today",
 				failures: 1,
 				impact: 87,
+				branchCoverage: 30,
+				functionCoverage: 50,
+				flags: [
+					{
+						id: "missing",
+						label: "Missing tests",
+						severity: "warn",
+					},
+				],
 			},
 		],
 	});
@@ -38,10 +47,10 @@ describe("CoverageOverview", () => {
 
 		screen.getByText("Coverage Overview");
 		screen.getByText("LightSwitch.tsx");
-		const coverageCell = screen.getByText(
-			(_, element) => element?.textContent === "12.5%" || false,
-		);
-		expect(coverageCell).toBeTruthy();
+		screen.getByText("Lines");
+		screen.getByText("Branches");
+		screen.getByText("Functions");
+		screen.getByText("Missing tests");
 		screen.getByText("Impact");
 	});
 

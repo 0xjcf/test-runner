@@ -107,6 +107,20 @@ export const RunDetailsDrawer: Component<RunDetailsDrawerProps> = (props) => {
 												</code>
 											</dd>
 										</dl>
+										<Show when={coverage().flags?.length}>
+											<ul class="drawer__flags">
+												<For each={coverage().flags ?? []}>
+													{(flag) => (
+														<li
+															class={`coverage-flag coverage-flag--${flag.severity}`}
+															title={flag.description}
+														>
+															{flag.label}
+														</li>
+														)}
+												</For>
+											</ul>
+										</Show>
 									</section>
 								)}
 							</Show>

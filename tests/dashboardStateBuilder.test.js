@@ -1,9 +1,10 @@
 const assert = require('node:assert');
+const path = require('node:path');
 const {
   buildRunListData,
   buildRunDetailsView,
   buildCoverageOverview
-} = require('../dist/dashboard/stateBuilder.js');
+} = require('../dist/src/dashboard/stateBuilder.js');
 
 function createRunSummary(overrides = {}) {
   const base = {
@@ -55,11 +56,15 @@ function createCoverageInsights() {
 function testBuildRunListWithCoverage() {
   const runSummaries = [createRunSummary()];
   const coverage = createCoverageInsights();
+  const heuristics = new Map([
+    [path.normalize('src/button.test.ts'), { missingTestSuite: true }]
+  ]);
   const now = Date.now();
 
   const runData = buildRunListData({
     runSummaries,
     coverageInsights: coverage,
+    coverageHeuristics: heuristics,
     filters: {
       active: new Set(),
       search: '',
@@ -73,21 +78,26 @@ function testBuildRunListWithCoverage() {
   assert.strictEqual(item.status, 'fail');
   assert.strictEqual(item.relativePath, 'src/button.test.ts');
   assert.ok(item.roi > 0, 'expected ROI to be positive');
+  assert(Array.isArray(item.flags), 'expected flags array');
+  assert(item.flags?.some((flag) => flag.id === 'missing-test-suite'), 'expected missing test flag');
 
   const details = buildRunDetailsView(item.id, runData.metadata);
   assert(details, 'expected run details');
   assert(details?.coverage, 'expected coverage on details');
   assert.deepStrictEqual(details?.coverage?.uncoveredLines, [12, 18, 24]);
+  assert(details?.coverage?.flags?.length, 'expected coverage flags on details');
 
   const coverageOverview = buildCoverageOverview({
     summary: null,
     insights: coverage,
     history: [],
-    metadata: runData.metadata
+    metadata: runData.metadata,
+    coverageHeuristics: heuristics
   });
   assert(coverageOverview, 'expected coverage overview');
   assert.strictEqual(coverageOverview?.table.length, 1);
   assert.strictEqual(coverageOverview?.table[0].failures, 1);
+  assert(coverageOverview?.table[0].flags?.length, 'expected flags in coverage overview');
 }
 
 function testFiltersAndSearchTokens() {

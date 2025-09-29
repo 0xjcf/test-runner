@@ -77,6 +77,18 @@ export const RunList: Component<RunListProps> = (props) => {
 											{(badge) => <li class="run-card__tag">{badge}</li>}
 										</For>
 									</Show>
+									<Show when={item.flags?.length}>
+										<For each={item.flags ?? []}>
+											{(flag) => (
+												<li
+													class={`run-card__tag run-card__tag--${flag.severity}`}
+													title={flag.description}
+												>
+													{flag.label}
+												</li>
+											)}
+										</For>
+									</Show>
 								</ul>
 							</div>
 						</div>

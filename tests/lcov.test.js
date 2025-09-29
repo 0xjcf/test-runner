@@ -55,6 +55,8 @@ async function runHarness() {
     assert.deepStrictEqual(file.uncoveredLines, [1, 4, 5, 6]);
     assert.ok(!file.uncoveredLines.includes(2));
     assert.ok(!file.uncoveredLines.includes(3));
+    assert.strictEqual(typeof snapshot.hash, 'string');
+    assert(snapshot.hash.length > 0, 'expected snapshot hash');
   } finally {
     await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => {});
   }

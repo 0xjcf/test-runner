@@ -41,6 +41,7 @@ async function testAppliesAndClearsDecorations() {
       lineCount: lines.length,
       lineAt(index) {
         return {
+          text: lines[index],
           range: { end: { character: lines[index].length } },
         };
       },
@@ -77,7 +78,7 @@ async function testIgnoresNonMatchingEditors() {
       fileName: path.join(process.cwd(), 'src/other.ts'),
       lineCount: 10,
       lineAt() {
-        return { range: { end: { character: 10 } } };
+        return { text: 'content', range: { end: { character: 10 } } };
       },
     },
     lastDecorations: undefined,
@@ -100,10 +101,15 @@ function createSnapshot(relativePath, uncoveredLines) {
     generatedAt: Date.now(),
     workspaceRoot: process.cwd(),
     totals: { covered: 5, total: 10 },
+    hash: 'fixture-hash',
     files: [
       {
         absolutePath,
         relativePath,
+        statements: { covered: 5, total: 10 },
+        branches: { covered: 0, total: 0 },
+        functions: { covered: 1, total: 2 },
+        lines: { covered: 5, total: 10 },
         uncoveredLines,
       },
     ],

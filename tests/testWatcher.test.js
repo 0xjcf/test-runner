@@ -70,7 +70,7 @@ function createConfiguration(settings = {}) {
   return {
     settings: {
       coverageCommand: 'npm run coverage',
-      coverage: { lcovPath: 'coverage/lcov.info' },
+      coverage: { lcovPath: 'coverage/lcov.info', experimentalHeuristics: false },
       telemetry: { enabled: true },
       ...settings,
     },

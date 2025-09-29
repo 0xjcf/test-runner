@@ -1,6 +1,9 @@
 import type { Component } from 'solid-js';
 import { Show } from 'solid-js';
-import type { CoverageSummaryView } from '../../../types/dashboard';
+import type {
+  CoverageSummaryView,
+  CoverageTotalView,
+} from '../../../types/dashboard';
 
 interface CoverageSummaryCardProps {
   summary: CoverageSummaryView | null;
@@ -14,6 +17,11 @@ export const CoverageSummaryCard: Component<CoverageSummaryCardProps> = (props) 
     >
       {(value) => {
         const data = value();
+        const metrics = () => data.metrics;
+        const lines = () => metrics()?.lines ?? data.total;
+        const branches = () => metrics()?.branches;
+        const functions = () => metrics()?.functions;
+
         return (
           <div class="coverage-summary card">
             <div class={`coverage-summary__status coverage-summary__status--${data.status}`}>
@@ -25,11 +33,12 @@ export const CoverageSummaryCard: Component<CoverageSummaryCardProps> = (props) 
               </Show>
             </div>
             <div class="coverage-summary__value">
-              {(data.total?.percentage ?? 0).toFixed(2)}% lines covered
+              {(lines()?.percentage ?? 0).toFixed(2)}% lines covered
             </div>
-            <div class="coverage-summary__meta">
-              <span>{data.total?.covered ?? 0} covered</span>
-              <span>{data.total?.total ?? 0} total</span>
+            <div class="coverage-summary__metrics">
+              <Metric label="Lines" metric={lines()} />
+              <Metric label="Branches" metric={branches()} />
+              <Metric label="Functions" metric={functions()} />
             </div>
             <Show when={data.error}>
               {(error) => <p class="coverage-summary__error">{error()}</p>}
@@ -51,3 +60,25 @@ function statusLabel(status: CoverageSummaryView['status']): string {
       return 'Current';
   }
 }
+
+const Metric: Component<{ label: string; metric?: CoverageTotalView }> = (props) => {
+  const percentage = () => props.metric?.percentage;
+  const covered = () => props.metric?.covered;
+  const total = () => props.metric?.total;
+  const formattedPercentage = () => {
+    const value = percentage();
+    return value !== undefined ? `${value.toFixed(1)}%` : '—%';
+  };
+
+  return (
+    <div class="coverage-summary__metric">
+      <span>{props.label}</span>
+      <strong>{formattedPercentage()}</strong>
+      <span>
+        {covered() !== undefined && total() !== undefined
+          ? `${covered()}/${total()}`
+          : '—'}
+      </span>
+    </div>
+  );
+};

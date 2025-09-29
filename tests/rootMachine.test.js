@@ -10,7 +10,7 @@ function createSettings(overrides = {}) {
 		testCommand: 'npm test',
 		coverageCommand: 'npm run coverage',
 		autoRunOnWorkspaceOpen: true,
-		coverage: { lcovPath: 'coverage/lcov.info' },
+		coverage: { lcovPath: 'coverage/lcov.info', experimentalHeuristics: false },
 		mcp: { logLevel: 'info' },
 		telemetry: { enabled: true },
 		llm: { provider: 'local', apiKey: '', model: 'stub' },

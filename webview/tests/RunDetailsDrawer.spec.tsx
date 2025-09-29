@@ -31,7 +31,19 @@ describe("RunDetailsDrawer", () => {
 				{ id: "h1", timestamp: Date.now(), status: "fail", durationMs: 5000 },
 			],
 			stats: { testsTotal: 10, testsFailed: 2, filesTotal: 4, filesFailed: 1 },
-			coverage: { percentage: 55, covered: 55, total: 100, uncoveredLines: [1, 2, 3] },
+			coverage: {
+				percentage: 55,
+				covered: 55,
+				total: 100,
+				uncoveredLines: [1, 2, 3],
+				flags: [
+					{
+						id: "missing",
+						label: "Missing tests",
+						severity: "warn",
+					},
+				],
+			},
 			rawOutput: "Error: something broke",
 			notes: ["Investigate flaky tests"],
 		};
@@ -48,6 +60,7 @@ describe("RunDetailsDrawer", () => {
 		expect(screen.getAllByText("npm test").length).toBeGreaterThan(0);
 		expect(screen.getByText("Investigate flaky tests")).toBeTruthy();
 		expect(screen.getByText("4 total · 1 failed")).toBeTruthy();
+		screen.getByText("Missing tests");
 
 		fireEvent.click(screen.getByRole("button", { name: "Close" }));
 		expect(onClose).toHaveBeenCalledTimes(1);

@@ -20,12 +20,27 @@ export interface CoverageTotalView {
 }
 
 /**
+ * Coverage heuristic flag surfaced to the dashboard UI.
+ */
+export interface CoverageFlagView {
+	id: string;
+	label: string;
+	severity: "info" | "warn";
+	description?: string;
+}
+
+/**
  * Coverage summary state rendered in the dashboard header.
  */
 export interface CoverageSummaryView {
 	status: 'idle' | 'running' | 'stale';
 	timestamp?: number;
   total?: CoverageTotalView;
+  metrics?: {
+    lines: CoverageTotalView;
+    branches: CoverageTotalView;
+    functions: CoverageTotalView;
+  };
   error?: string;
 }
 
@@ -49,6 +64,9 @@ export interface CoverageTableRowView {
   failures: number;
   impact: number;
   lastRunLabel: string;
+  branchCoverage?: number;
+  functionCoverage?: number;
+  flags?: CoverageFlagView[];
 }
 
 /**
@@ -85,6 +103,7 @@ export interface RunListItemView {
   gaps: number;
   scope: 'file' | 'all';
   badges?: string[];
+  flags?: CoverageFlagView[];
 }
 
 /**
@@ -136,6 +155,7 @@ export interface RunDetailsView {
     covered: number;
     total: number;
     uncoveredLines: number[];
+    flags?: CoverageFlagView[];
   };
   history: RunHistoryEntryView[];
   notes?: string[];

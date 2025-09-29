@@ -16,7 +16,13 @@ export type McpLogLevel = 'error' | 'warn' | 'info' | 'debug';
 /**
  * LLM providers available for automated workflows.
  */
-export type LlmProvider = 'local' | 'anthropic' | 'openai' | 'azureOpenAI' | 'custom';
+export type LlmProvider =
+  | 'local'
+  | 'anthropic'
+  | 'openai'
+  | 'azureOpenAI'
+  | 'bedrock'
+  | 'custom';
 
 const DEFAULT_TEST_COMMAND = 'npm test -- --watch=false';
 const DEFAULT_COVERAGE_COMMAND = 'npm test -- --coverage --watch=false';
@@ -36,6 +42,7 @@ export interface ExtensionSettings {
   readonly autoRunOnWorkspaceOpen: boolean;
   readonly coverage: {
     readonly lcovPath: string;
+    readonly experimentalHeuristics: boolean;
   };
   readonly mcp: {
     readonly logLevel: McpLogLevel;
@@ -125,6 +132,7 @@ export class ConfigurationService implements vscode.Disposable {
     const coverageCommand = configuration.get<string>('coverageCommand', DEFAULT_COVERAGE_COMMAND);
     const autoRunOnWorkspaceOpen = configuration.get<boolean>('autoRunOnWorkspaceOpen', true);
     const coverageLcovPath = configuration.get<string>('coverage.lcovPath', DEFAULT_LCOV_PATH);
+    const coverageExperimentalHeuristics = configuration.get<boolean>('coverage.experimentalHeuristics', false);
     const logLevel = configuration.get<McpLogLevel>('mcp.logLevel', 'info');
     const telemetryEnabled = configuration.get<boolean>('telemetry.enabled', true);
     const llmProvider = configuration.get<LlmProvider>('llm.provider', DEFAULT_LLM_PROVIDER);
@@ -149,7 +157,8 @@ export class ConfigurationService implements vscode.Disposable {
       coverageCommand,
       autoRunOnWorkspaceOpen,
       coverage: {
-        lcovPath: coverageLcovPath
+        lcovPath: coverageLcovPath,
+        experimentalHeuristics: coverageExperimentalHeuristics
       },
       mcp: { logLevel },
       telemetry: { enabled: telemetryEnabled },
@@ -217,6 +226,9 @@ export class ConfigurationService implements vscode.Disposable {
       'Coverage LCOV path',
       warnings
     );
+    const coverageExperimentalHeuristics = Boolean(
+      settings.coverage.experimentalHeuristics,
+    );
 
     const generationOutputDirectory = this.validatePathSetting(
       settings.generation.outputDirectory,
@@ -228,8 +240,10 @@ export class ConfigurationService implements vscode.Disposable {
     const llmProvider = settings.llm.provider;
     const llmModel = settings.llm.model?.trim() || DEFAULT_LLM_MODEL;
     const llmApiKey = settings.llm.apiKey?.trim() ?? '';
+    const llmProviderRequiresApiKey =
+      llmProvider !== 'local' && llmProvider !== 'bedrock';
 
-    if (llmProvider !== 'local' && !llmApiKey && llmProviderConfigured) {
+    if (llmProviderRequiresApiKey && !llmApiKey && llmProviderConfigured) {
       warnings.push(
         `LLM provider "${llmProvider}" requires an API key. Configure one via testRunnerExtension.llm.apiKey to enable automation.`
       );
@@ -241,7 +255,8 @@ export class ConfigurationService implements vscode.Disposable {
       testCommand,
       coverageCommand,
       coverage: {
-        lcovPath: coverageLcovPath
+        lcovPath: coverageLcovPath,
+        experimentalHeuristics: coverageExperimentalHeuristics
       },
       llm: {
         provider: llmProvider,

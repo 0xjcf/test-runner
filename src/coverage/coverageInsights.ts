@@ -2,6 +2,8 @@ import * as path from 'node:path';
 import type {
   CoverageFileInsight,
   CoverageInsights,
+  CoverageMetricOverview,
+  CoverageMetricsSummary,
   CoverageSnapshot
 } from '../types/coverage';
 
@@ -33,19 +35,44 @@ export function buildCoverageInsights(snapshot: CoverageSnapshot): CoverageInsig
     .filter((insight) => insight.uncoveredCount > 0)
     .sort((a, b) => b.uncoveredCount - a.uncoveredCount || a.relativePath.localeCompare(b.relativePath));
 
-  const totalsCovered = snapshot.totals.covered;
-  const totalsTotal = snapshot.totals.total;
-  const percentage = totalsTotal > 0 ? (totalsCovered / totalsTotal) * 100 : 0;
+  const metrics = calculateMetrics(snapshot);
 
   return {
-    totals: {
-      covered: totalsCovered,
-      total: totalsTotal,
-      percentage
-    },
+    totals: metrics.lines,
+    metrics,
     uncoveredFiles,
     byFile
   } satisfies CoverageInsights;
+}
+
+function calculateMetrics(snapshot: CoverageSnapshot): CoverageMetricsSummary {
+  let linesCovered = 0;
+  let linesTotal = 0;
+  let branchesCovered = 0;
+  let branchesTotal = 0;
+  let functionsCovered = 0;
+  let functionsTotal = 0;
+
+  for (const file of snapshot.files) {
+    linesCovered += file.lines.covered;
+    linesTotal += file.lines.total;
+    branchesCovered += file.branches.covered ?? 0;
+    branchesTotal += file.branches.total ?? 0;
+    functionsCovered += file.functions.covered ?? 0;
+    functionsTotal += file.functions.total ?? 0;
+  }
+
+  const toOverview = (covered: number, total: number): CoverageMetricOverview => ({
+    covered,
+    total,
+    percentage: total > 0 ? (covered / total) * 100 : 0,
+  });
+
+  return {
+    lines: toOverview(linesCovered, linesTotal),
+    branches: toOverview(branchesCovered, branchesTotal),
+    functions: toOverview(functionsCovered, functionsTotal),
+  } satisfies CoverageMetricsSummary;
 }
 
 /**

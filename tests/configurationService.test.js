@@ -32,6 +32,7 @@ async function testConfigurationServiceReadsAndSanitizes() {
 		testCommand: "   ",
 		coverageCommand: "",
 		"coverage.lcovPath": "",
+		"coverage.experimentalHeuristics": false,
 		"mcp.logLevel": "debug",
 		"telemetry.enabled": false,
 		"llm.provider": "openai",
@@ -99,6 +100,7 @@ async function testConfigurationServiceReadsAndSanitizes() {
 		"npm test -- --coverage --watch=false",
 	);
 	assert.strictEqual(settings.coverage.lcovPath, "coverage/lcov.info");
+	assert.strictEqual(settings.coverage.experimentalHeuristics, false);
 	assert.strictEqual(
 		settings.generation.outputDirectory,
 		"__generated-tests__",
@@ -115,6 +117,57 @@ async function testConfigurationServiceReadsAndSanitizes() {
 	Module._load = originalLoad;
 }
 
+async function testBedrockProviderDoesNotRequireApiKey() {
+	state.configChangeListeners.clear();
+	state.warningMessages.length = 0;
+	const warningsBefore = state.warningMessages.length;
+
+	const configurationValues = {
+		projectRoot: "",
+		testFramework: "auto",
+		testCommand: "npm test -- --watch=false",
+		coverageCommand: "npm test -- --coverage --watch=false",
+		"coverage.lcovPath": "coverage/lcov.info",
+		"coverage.experimentalHeuristics": false,
+		"mcp.logLevel": "info",
+		"telemetry.enabled": true,
+		"llm.provider": "bedrock",
+		"llm.apiKey": "",
+		"llm.model": "anthropic.claude-3-haiku-20240307-v1:0",
+		"generation.outputDirectory": "__generated-tests__",
+		"generation.requireConfirmation": true,
+		"generation.autoRunCoverageOnAccept": true,
+	};
+	const configuration = createConfigurationStub(configurationValues);
+	vscode.workspace.getConfiguration = () => configuration;
+
+	const workspaceState = {
+		get() {
+			return undefined;
+		},
+		update() {
+			return Promise.resolve();
+		},
+	};
+
+	const context = {
+		workspaceState,
+		subscriptions: [],
+	};
+
+	delete require.cache[require.resolve("../dist/src/configuration.js")];
+	const { ConfigurationService } = require("../dist/src/configuration.js");
+	const service = new ConfigurationService(context);
+
+	assert.strictEqual(
+		state.warningMessages.length,
+		warningsBefore,
+		"bedrock provider should not emit API key warning",
+	);
+
+	service.dispose();
+}
+
 async function testConfigurationChangeEvent() {
 	state.configChangeListeners.clear();
 	let currentValues = {
@@ -123,6 +176,7 @@ async function testConfigurationChangeEvent() {
 		testCommand: "npm test -- --watch=false",
 		coverageCommand: "npm test -- --coverage --watch=false",
 		"coverage.lcovPath": "coverage/lcov.info",
+		"coverage.experimentalHeuristics": false,
 		"mcp.logLevel": "info",
 		"telemetry.enabled": true,
 		"llm.provider": "anthropic",
@@ -202,6 +256,7 @@ async function testConfigurationChangeEvent() {
 
 async function runHarness() {
 	await testConfigurationServiceReadsAndSanitizes();
+	await testBedrockProviderDoesNotRequireApiKey();
 	await testConfigurationChangeEvent();
 	restore();
 }

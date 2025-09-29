@@ -12,7 +12,7 @@ import type {
 	SettingsView,
 	SortOptionView,
 } from "../../types/dashboard";
-import type { ActorSystem } from "../actorSystem";
+import type { ActorSystem, CoverageHeuristicsActor } from "../actorSystem";
 import type {
 	CoverageContext,
 	coverageMachine,
@@ -36,7 +36,10 @@ import {
 	toRelativePathForPreview,
 } from "../generation/previewActions";
 import type { LlmService } from "../llm/service";
-import type { CoverageInsights, CoverageMetric } from "../types/coverage";
+import type {
+	CoverageFileHeuristics,
+	CoverageInsights,
+} from "../types/coverage";
 import type {
 	GenerationPreview,
 	GenerationStage,
@@ -109,6 +112,7 @@ interface InternalState {
 	coverageInsights?: CoverageInsights;
 	coverageHistory: CoverageHistoryPoint[];
 	coverageWorkspaceRoot?: string;
+	coverageHeuristics: Map<string, CoverageFileHeuristics>;
 	filters: FilterState;
 	selectedIds: Set<string>;
 	focusRunId?: string;
@@ -140,6 +144,7 @@ const ACTIVITY_LIMIT = 100;
  */
 /** @internal Wraps dashboard state aggregation; prefer using {@link DashboardService}. */
 export class DashboardWebviewBridge implements vscode.Disposable {
+	private readonly actorSystem: ActorSystem;
 	private readonly runActor: ActorRefFrom<typeof runMachine>;
 	private readonly coverageActor: ActorRefFrom<typeof coverageMachine>;
 	private readonly generationActor: ActorRefFrom<typeof generationMachine>;
@@ -148,6 +153,8 @@ export class DashboardWebviewBridge implements vscode.Disposable {
 	>;
 	private readonly subscriptions: Array<{ unsubscribe(): void }> = [];
 	private readonly disposables: vscode.Disposable[] = [];
+	private coverageHeuristicsActor?: CoverageHeuristicsActor;
+	private coverageHeuristicsSubscription?: { unsubscribe(): void };
 	private state: InternalState;
 
 	constructor(
@@ -156,10 +163,12 @@ export class DashboardWebviewBridge implements vscode.Disposable {
 		private readonly llm: LlmService,
 		private readonly output: vscode.OutputChannel,
 	) {
+		this.actorSystem = actorSystem;
 		this.runActor = actorSystem.runs;
 		this.coverageActor = actorSystem.coverage;
 		this.generationActor = actorSystem.generation;
 		this.dependencyActor = actorSystem.dependencies;
+		this.coverageHeuristicsActor = actorSystem.coverageHeuristics;
 
 		this.state = this.createInitialState(configuration.settings);
 
@@ -169,6 +178,7 @@ export class DashboardWebviewBridge implements vscode.Disposable {
 			this.generationActor.subscribe(() => this.handleGenerationSnapshot()),
 			this.dependencyActor.subscribe(() => this.handleDependencySnapshot()),
 		);
+		this.attachHeuristicsSubscription(this.coverageHeuristicsActor);
 
 		this.disposables.push(
 			configuration.onDidChange((settings) =>
@@ -202,6 +212,8 @@ export class DashboardWebviewBridge implements vscode.Disposable {
 	 * Releases subscriptions and disposables tied to the bridge lifecycle.
 	 */
 	dispose(): void {
+		this.coverageHeuristicsSubscription?.unsubscribe();
+		this.coverageHeuristicsSubscription = undefined;
 		for (const subscription of this.subscriptions) {
 			subscription.unsubscribe();
 		}
@@ -242,6 +254,7 @@ export class DashboardWebviewBridge implements vscode.Disposable {
 			insights: this.state.coverageInsights,
 			history: this.state.coverageHistory,
 			metadata: this.state.metadata,
+			coverageHeuristics: this.state.coverageHeuristics,
 		});
 
 		const viewState: DashboardViewState = {
@@ -305,6 +318,7 @@ export class DashboardWebviewBridge implements vscode.Disposable {
 			runSummaries: [],
 			coverageSummary: null,
 			coverageHistory: [],
+			coverageHeuristics: new Map<string, CoverageFileHeuristics>(),
 			filters: {
 				chips: FILTER_DEFINITIONS.map((chip) => ({ ...chip })),
 				active: new Set(),
@@ -333,7 +347,14 @@ export class DashboardWebviewBridge implements vscode.Disposable {
 			open: false,
 			llmProvider: settings.llm.provider,
 			llmModel: settings.llm.model,
-			llmProviders: ["local", "anthropic", "openai", "azureOpenAI", "custom"],
+			llmProviders: [
+				"local",
+				"anthropic",
+				"openai",
+				"azureOpenAI",
+				"bedrock",
+				"custom",
+			],
 			guardrails: new Map<string, boolean>([
 				["requireConfirmation", settings.generation.requireConfirmation],
 				[
@@ -375,13 +396,14 @@ export class DashboardWebviewBridge implements vscode.Disposable {
 		if (!snapshot) {
 			return;
 		}
+		const insights = snapshot.context.insights;
 		this.state.coverageSummary = this.toCoverageSummaryView(
 			snapshot.context.status,
 			snapshot.context.lastSnapshot?.generatedAt,
-			snapshot.context.lastSnapshot?.totals,
+			insights,
 			snapshot.context.lastError,
 		);
-		this.state.coverageInsights = snapshot.context.insights;
+		this.state.coverageInsights = insights;
 		this.state.coverageWorkspaceRoot =
 			snapshot.context.lastSnapshot?.workspaceRoot ??
 			this.state.coverageWorkspaceRoot;
@@ -444,8 +466,35 @@ export class DashboardWebviewBridge implements vscode.Disposable {
 		this.publish();
 	}
 
+	private attachHeuristicsSubscription(
+		actor: CoverageHeuristicsActor | undefined,
+	): void {
+		this.coverageHeuristicsSubscription?.unsubscribe();
+		this.coverageHeuristicsSubscription = undefined;
+		this.coverageHeuristicsActor = actor;
+		if (!actor) {
+			this.state.coverageHeuristics = new Map();
+			return;
+		}
+
+		const snapshot = actor.getSnapshot();
+		const initialFlags = snapshot?.context.latestFlags;
+		this.state.coverageHeuristics = initialFlags
+			? new Map(initialFlags)
+			: new Map<string, CoverageFileHeuristics>();
+
+		this.coverageHeuristicsSubscription = actor.subscribe((snapshot) => {
+			const latest = snapshot.context.latestFlags;
+			this.state.coverageHeuristics = latest
+				? new Map(latest)
+				: new Map<string, CoverageFileHeuristics>();
+			this.publish();
+		});
+	}
+
 	private handleSettingsChange(settings: ExtensionSettings): void {
 		this.state.settings = this.createSettingsState(settings);
+		this.attachHeuristicsSubscription(this.actorSystem.coverageHeuristics);
 		this.publish();
 	}
 
@@ -453,6 +502,7 @@ export class DashboardWebviewBridge implements vscode.Disposable {
 		const runData = buildRunListData({
 			runSummaries: this.state.runSummaries,
 			coverageInsights: this.state.coverageInsights,
+			coverageHeuristics: this.state.coverageHeuristics,
 			filters: {
 				active: this.state.filters.active,
 				search: this.state.filters.search,
@@ -467,19 +517,29 @@ export class DashboardWebviewBridge implements vscode.Disposable {
 	private toCoverageSummaryView(
 		status: CoverageContext["status"],
 		timestamp: number | undefined,
-		totals: CoverageMetric | undefined,
+		insights: CoverageInsights | undefined,
 		error: string | undefined,
 	): CoverageSummaryView {
+		const metrics = insights?.metrics;
+		const toTotal = (metric: CoverageInsights["metrics"]["lines"] | undefined) =>
+			metric
+				? {
+					covered: metric.covered,
+					total: metric.total,
+					percentage: metric.percentage,
+				}
+				: undefined;
+
 		return {
 			status,
 			timestamp,
-			total: totals
+			total: toTotal(metrics?.lines),
+			metrics: metrics
 				? {
-						covered: totals.covered,
-						total: totals.total,
-						percentage:
-							totals.total > 0 ? (totals.covered / totals.total) * 100 : 0,
-					}
+					lines: toTotal(metrics.lines)!,
+					branches: toTotal(metrics.branches)!,
+					functions: toTotal(metrics.functions)!,
+				}
 				: undefined,
 			error,
 		} satisfies CoverageSummaryView;

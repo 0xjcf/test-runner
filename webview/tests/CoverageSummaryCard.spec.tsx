@@ -23,6 +23,11 @@ describe("CoverageSummaryCard", () => {
 			status: "stale",
 			timestamp: Date.now(),
 			total: { covered: 42, total: 100, percentage: 42 },
+			metrics: {
+				lines: { covered: 42, total: 100, percentage: 42 },
+				branches: { covered: 10, total: 20, percentage: 50 },
+				functions: { covered: 5, total: 10, percentage: 50 },
+			},
 			error: "Failed to load coverage",
 		};
 
@@ -34,6 +39,9 @@ describe("CoverageSummaryCard", () => {
 
 		expect(screen.getByText("Stale")).toBeTruthy();
 		expect(screen.getByText("42.00% lines covered")).toBeTruthy();
+		expect(screen.getByText("Lines")).toBeTruthy();
+		expect(screen.getByText("Branches")).toBeTruthy();
+		expect(screen.getByText("Functions")).toBeTruthy();
 		expect(screen.getByText("Failed to load coverage")).toBeTruthy();
 	});
 });

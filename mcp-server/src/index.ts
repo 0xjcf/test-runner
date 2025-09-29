@@ -1272,10 +1272,12 @@ async function requestBedrockCompletion(
 		process.env.AWS_ACCESS_KEY_ID ?? process.env.BEDROCK_ACCESS_KEY_ID;
 	const secretAccessKey =
 		process.env.AWS_SECRET_ACCESS_KEY ?? process.env.BEDROCK_SECRET_ACCESS_KEY;
+	const sessionToken =
+		process.env.AWS_SESSION_TOKEN ?? process.env.BEDROCK_SESSION_TOKEN;
 
 	if (!accessKeyId || !secretAccessKey) {
 		throw new Error(
-			"AWS credentials missing (set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY or BEDROCK_* env vars).",
+			"AWS credentials missing (set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, plus AWS_SESSION_TOKEN when using temporary credentials).",
 		);
 	}
 
@@ -1287,9 +1289,12 @@ async function requestBedrockCompletion(
 	}
 
 	const { BedrockRuntimeClient, InvokeModelCommand } = clientModule;
+	const credentials = sessionToken
+		? { accessKeyId, secretAccessKey, sessionToken }
+		: { accessKeyId, secretAccessKey };
 	const client = new BedrockRuntimeClient({
 		region,
-		credentials: { accessKeyId, secretAccessKey },
+		credentials,
 	});
 
 	const modelId =

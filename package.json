@@ -1,18 +1,22 @@
 {
   "name": "test-runner-extension",
   "displayName": "Test Runner Extension",
-  "description": "Wallaby-like VS Code helper with MCP-based test orchestration.",
-  "version": "0.0.1",
-  "publisher": "your-publisher",
+  "description": "VS Code helper with LLM + MCP-based test orchestration.",
+  "version": "0.0.4",
+  "publisher": "0xjcf",
   "license": "MIT",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/your-org/av-test-runner.git"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
   "categories": [
     "Other"
   ],
-  "main": "./dist/extension.js",
+  "main": "./dist/src/extension.js",
   "contributes": {
     "commands": [
       {
@@ -170,6 +174,7 @@
             "anthropic",
             "openai",
             "azureOpenAI",
+            "bedrock",
             "custom"
           ],
           "default": "anthropic",
@@ -205,6 +210,12 @@
           "default": true,
           "markdownDescription": "Automatically trigger a coverage run after generated tests are accepted.",
           "scope": "application"
+        },
+        "testRunnerExtension.coverage.experimentalHeuristics": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Enable experimental coverage heuristics for missing test detection and assertion analysis.",
+          "scope": "application"
         }
       }
     }
@@ -221,6 +232,7 @@
     "start:mcp": "node --enable-source-maps ./dist/mcp-server/index.js",
     "package": "vsce package",
     "prepare": "npm run compile",
+    "vscode:prepublish": "npm run compile",
     "test:adapters": "npm run compile:extension --silent && node tests/frameworkAdapters.test.js",
     "test:webview": "vitest run --config webview/vitest.config.ts",
     "test:node": "vitest run --config vitest.node.config.ts",
