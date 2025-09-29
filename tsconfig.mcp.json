@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist/mcp-server",
+    "rootDir": "mcp-server/src",
+    "types": ["node"],
+    "lib": ["es2022", "dom"]
+  },
+  "include": ["mcp-server/src/**/*.ts", "types/**/*.d.ts"],
+  "exclude": ["node_modules"]
+}
